@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Paint the Wall</title>
+
+    <!-- Fonts: de "spuitbussen" + Questrial voor de knoppen -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Rubik+Spray+Paint&family=Rock+Salt&family=Bungee&family=Questrial&display=swap" rel="stylesheet">
+
+    <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Questrial", sans-serif;
+      font-size: 16px;
+      color: #27472d;
+      background: transparent;
+    }
+
+    /* De muur */
+    .muur {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      overflow: hidden;
+      cursor: crosshair;
+      container-type: inline-size; /* zodat de tekst meegroeit met de muur */
+      background-color: #d8d2c8;
+      background-image:
+        linear-gradient(#bfb7aa 2px, transparent 2px),
+        linear-gradient(90deg, #bfb7aa 2px, transparent 2px);
+      background-size: 60px 30px;
+    }
+
+    /* Eén graffiti-tag op de muur */
+    .tag {
+      position: absolute;
+      transform: translate(-50%, -50%) rotate(var(--hoek));
+      white-space: nowrap;
+      font-size: 5cqw;
+      line-height: 1;
+      pointer-events: none;
+      text-shadow: 0 0 1px currentColor;
+    }
+
+    /* De tag die je nog aan het plaatsen bent */
+    .tag.voorbeeld {
+      opacity: 0.6;
+      outline: 2px dashed #27472d;
+      outline-offset: 4px;
+    }
+
+    /* Knoppen en invoer onder de muur */
+    .bediening {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .bediening input,
+    .bediening select {
+      font: inherit;
+      padding: 8px;
+      border: 2px solid #27472d;
+      border-radius: 6px;
+      background: white;
+      color: inherit;
+    }
+
+    .bediening input { flex: 1 1 160px; }
+
+    .kleuren { display: flex; gap: 4px; }
+
+    .kleur {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      outline: 1px solid #00000033;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .kleur[aria-pressed="true"] { border-color: #27472d; }
+
+    .spuit {
+      font: inherit;
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: #27472d;
+      color: white;
+      cursor: pointer;
+    }
+
+    .spuit:disabled { opacity: 0.4; cursor: default; }
+
+    .melding {
+      font-size: 14px;
+      min-height: 1.3em;
+      margin: 6px 0 0;
+    }
+    </style>
+  </head>
+
+  <body>
+    <div class="muur" id="muur" aria-label="De graffitimuur"></div>
+
+    <div class="bediening">
+      <input id="tekst" type="text" maxlength="30" placeholder="Jouw tag (max 30 tekens)" aria-label="Jouw tag">
+      <select id="font" aria-label="Kies een font"></select>
+      <div class="kleuren" id="kleuren" role="group" aria-label="Kies een kleur"></div>
+      <button class="spuit" id="spuit" disabled>Spuit op de muur</button>
+    </div>
+
+    <p class="melding" id="melding">Typ iets, kies een font en kleur, en klik op de muur waar het moet komen.</p>
+
+    <script>
+    // ============================================================
+    // INSTELLINGEN
+    // Vul deze twee in zodra je Supabase hebt. Zolang ze leeg zijn,
+    // draait de muur in demo-modus: je kunt spuiten, maar niets wordt
+    // bewaard en andere bezoekers zien het niet.
+    // ============================================================
+    const SUPABASE_URL = "";   // bijv. "https://abcd1234.supabase.co"
+    const SUPABASE_KEY = "";   // de publieke "anon"-sleutel
+
+    // De spuitbussen. Later kun je hier je eigen fonts toevoegen.
+    const FONTS = ["Permanent Marker", "Rubik Spray Paint", "Rock Salt", "Bungee"];
+
+    const KLEUREN = ["#e63946", "#f4a261", "#2a9d8f", "#264653", "#8338ec", "#111111", "#ffffff"];
+
+    const MAX_TEKENS = 30;
+    const VERVERS_ELKE = 20000; // muur elke 20 seconden opnieuw laden
+
+    // ============================================================
+
+    const DEMO = !SUPABASE_URL || !SUPABASE_KEY;
+
+    const muur = document.getElementById("muur");
+    const tekstVeld = document.getElementById("tekst");
+    const fontKeuze = document.getElementById("font");
+    const kleurenVak = document.getElementById("kleuren");
+    const spuitKnop = document.getElementById("spuit");
+    const melding = document.getElementById("melding");
+
+    let gekozenKleur = KLEUREN[0];
+    let plek = null;          // { x, y, hoek } waar de nieuwe tag komt
+    let voorbeeldTag = null;  // de doorzichtige tag tijdens het plaatsen
+
+    // --- Fontkeuze en kleuren vullen ---
+    for (const naam of FONTS) {
+      const optie = document.createElement("option");
+      optie.value = naam;
+      optie.textContent = naam;
+      optie.style.fontFamily = `"${naam}"`;
+      fontKeuze.append(optie);
+    }
+
+    for (const kleur of KLEUREN) {
+      const knop = document.createElement("button");
+      knop.className = "kleur";
+      knop.style.background = kleur;
+      knop.setAttribute("aria-label", "Kleur " + kleur);
+      knop.setAttribute("aria-pressed", kleur === gekozenKleur);
+      knop.addEventListener("click", () => {
+        gekozenKleur = kleur;
+        for (const k of kleurenVak.children) k.setAttribute("aria-pressed", k === knop);
+        werkVoorbeeldBij();
+      });
+      kleurenVak.append(knop);
+    }
+
+    // --- Een tag maken (textContent, dus niemand kan code op je muur zetten) ---
+    function maakTag(g, isVoorbeeld) {
+      const el = document.createElement("div");
+      el.className = "tag" + (isVoorbeeld ? " voorbeeld" : "");
+      el.textContent = g.tekst;
+      el.style.left = g.x + "%";
+      el.style.top = g.y + "%";
+      el.style.fontFamily = `"${g.font}", cursive`;
+      el.style.color = g.kleur;
+      el.style.setProperty("--hoek", g.hoek + "deg");
+      return el;
+    }
+
+    function huidigeTag() {
+      return {
+        tekst: tekstVeld.value.trim().slice(0, MAX_TEKENS),
+        font: fontKeuze.value,
+        kleur: gekozenKleur,
+        x: plek ? plek.x : 50,
+        y: plek ? plek.y : 50,
+        hoek: plek ? plek.hoek : 0,
+      };
+    }
+
+    function werkVoorbeeldBij() {
+      if (voorbeeldTag) voorbeeldTag.remove();
+      voorbeeldTag = null;
+      const g = huidigeTag();
+      if (plek && g.tekst) {
+        voorbeeldTag = maakTag(g, true);
+        muur.append(voorbeeldTag);
+      }
+      spuitKnop.disabled = !(plek && g.tekst);
+    }
+
+    // --- Klikken op de muur = plek kiezen ---
+    muur.addEventListener("click", (e) => {
+      const rand = muur.getBoundingClientRect();
+      const x = ((e.clientX - rand.left) / rand.width) * 100;
+      const y = ((e.clientY - rand.top) / rand.height) * 100;
+      plek = {
+        x: Math.round(Math.min(95, Math.max(5, x)) * 10) / 10,
+        y: Math.round(Math.min(95, Math.max(5, y)) * 10) / 10,
+        hoek: Math.round(Math.random() * 16 - 8), // een beetje scheef, zoals echte graffiti
+      };
+      if (!tekstVeld.value.trim()) melding.textContent = "Typ nog iets in het tekstvak.";
+      werkVoorbeeldBij();
+    });
+
+    tekstVeld.addEventListener("input", werkVoorbeeldBij);
+    fontKeuze.addEventListener("change", werkVoorbeeldBij);
+    tekstVeld.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !spuitKnop.disabled) spuitKnop.click();
+    });
+
+    // --- Muur laden uit Supabase ---
+    function toonMuur(lijst) {
+      for (const el of muur.querySelectorAll(".tag:not(.voorbeeld)")) el.remove();
+      for (const g of lijst) {
+        if (!FONTS.includes(g.font) || !KLEUREN.includes(g.kleur)) continue;
+        muur.insertBefore(maakTag(g, false), voorbeeldTag);
+      }
+    }
+
+    async function laadMuur() {
+      if (DEMO) return;
+      try {
+        const antwoord = await fetch(
+          `${SUPABASE_URL}/rest/v1/graffiti?select=tekst,font,kleur,x,y,hoek&order=created_at.asc&limit=300`,
+          { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+        );
+        if (!antwoord.ok) throw new Error(antwoord.status);
+        toonMuur(await antwoord.json());
+      } catch (fout) {
+        melding.textContent = "De muur kon niet geladen worden. Probeer het later nog eens.";
+      }
+    }
+
+    // --- Spuiten = opslaan ---
+    spuitKnop.addEventListener("click", async () => {
+      const g = huidigeTag();
+      if (!g.tekst || !plek) return;
+      spuitKnop.disabled = true;
+
+      if (DEMO) {
+        muur.insertBefore(maakTag(g, false), voorbeeldTag);
+        melding.textContent = "Demo-modus: je tag verdwijnt als je de pagina herlaadt.";
+      } else {
+        try {
+          const antwoord = await fetch(`${SUPABASE_URL}/rest/v1/graffiti`, {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: `Bearer ${SUPABASE_KEY}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal",
+            },
+            body: JSON.stringify(g),
+          });
+          if (!antwoord.ok) throw new Error(antwoord.status);
+          melding.textContent = "Gespoten! Tot de schoonmaak van woensdag.";
+          await laadMuur();
+        } catch (fout) {
+          melding.textContent = "Spuiten mislukt. Probeer het nog eens.";
+          spuitKnop.disabled = false;
+          return;
+        }
+      }
+
+      tekstVeld.value = "";
+      plek = null;
+      werkVoorbeeldBij();
+    });
+
+    // --- Starten ---
+    if (DEMO) {
+      melding.textContent = "Demo-modus: typ iets, kies een font en kleur, en klik op de muur.";
+    } else {
+      laadMuur();
+      setInterval(laadMuur, VERVERS_ELKE);
+    }
+    </script>
+  </body>
+</html>
