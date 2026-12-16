@@ -143,6 +143,14 @@
 
     const DEMO = !SUPABASE_URL || !SUPABASE_KEY;
 
+    // Headers voor Supabase. Werkt met de oude "anon"-sleutel (begint met eyJ)
+    // en met de nieuwe "publishable"-sleutel (begint met sb_publishable_).
+    function supabaseHeaders(extra = {}) {
+      const h = { apikey: SUPABASE_KEY, ...extra };
+      if (SUPABASE_KEY.startsWith("eyJ")) h.Authorization = `Bearer ${SUPABASE_KEY}`;
+      return h;
+    }
+
     const muur = document.getElementById("muur");
     const tekstVeld = document.getElementById("tekst");
     const fontKeuze = document.getElementById("font");
@@ -246,7 +254,7 @@
       try {
         const antwoord = await fetch(
           `${SUPABASE_URL}/rest/v1/graffiti?select=tekst,font,kleur,x,y,hoek&order=created_at.asc&limit=300`,
-          { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+          { headers: supabaseHeaders() }
         );
         if (!antwoord.ok) throw new Error(antwoord.status);
         toonMuur(await antwoord.json());
@@ -268,12 +276,10 @@
         try {
           const antwoord = await fetch(`${SUPABASE_URL}/rest/v1/graffiti`, {
             method: "POST",
-            headers: {
-              apikey: SUPABASE_KEY,
-              Authorization: `Bearer ${SUPABASE_KEY}`,
+            headers: supabaseHeaders({
               "Content-Type": "application/json",
               Prefer: "return=minimal",
-            },
+            }),
             body: JSON.stringify(g),
           });
           if (!antwoord.ok) throw new Error(antwoord.status);
