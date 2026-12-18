@@ -22,18 +22,18 @@
     }
 
     /* De muur */
-    .muur {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 3 / 2;
-      overflow: hidden;
-      cursor: crosshair;
-      container-type: inline-size; /* zodat de tekst meegroeit met de muur */
-      background-color: #d8d2c8;
-      background-image:
-        linear-gradient(#bfb7aa 2px, transparent 2px),
-        linear-gradient(90deg, #bfb7aa 2px, transparent 2px);
-      background-size: 60px 30px;
+    .muur{
+      height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: #555;
+      background-color: #d8d2c8;            /* shows while the picture loads */
+      background-image: url("TheWall.png"); /* your wall instead of the brick lines */
+      background-repeat: repeat-x;          /* repeat sideways if the wall is wider than the picture */
+      background-size: auto 100%;           /* as tall as the wall, picture keeps its proportions */
+      image-rendering: pixelated;           /* sharp pixels */
     }
 
     /* Eén graffiti-tag op de muur */
