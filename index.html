@@ -21,20 +21,23 @@
       background: transparent;
     }
 
-    /* De muur */
-    .muur{
-      height: 400px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      color: #555;
-      background-color: #d8d2c8;            /* shows while the picture loads */
-      background-image: url("TheWall.png"); /* your wall instead of the brick lines */
-      background-repeat: repeat-x;          /* repeat sideways if the wall is wider than the picture */
-      background-size: auto 100%;           /* as tall as the wall, picture keeps its proportions */
-      image-rendering: pixelated;           /* sharp pixels */
-    }
+   /* De muur */
+  .muur{
+    position: relative;          /* tags are placed relative to the wall */
+    container-type: inline-size; /* 5cqw = 5% of the wall's width */
+    overflow: hidden;            /* tags near the edge don't stick out */
+    height: 400px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: #555;
+    background-color: #d8d2c8;
+    background-image: url("TheWall.png");
+    background-repeat: repeat-x;
+    background-size: auto 100%;
+    image-rendering: pixelated;
+  }
 
     /* Eén graffiti-tag op de muur */
     .tag {
